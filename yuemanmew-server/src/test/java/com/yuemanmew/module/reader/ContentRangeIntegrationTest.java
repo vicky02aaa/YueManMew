@@ -162,10 +162,13 @@ class ContentRangeIntegrationTest {
 
     @Test
     void multiSegmentRangeIsRejected416WithCode1001() throws Exception {
-        String uuid = upload("valid.epub", BookFixtures.validEpub());
+        byte[] epub = BookFixtures.validEpub();
+        String uuid = upload("valid.epub", epub);
+        // B-4（Docs/08 §3.3-⑤/§7-6）：416 必须携带 Content-Range: bytes */{total} 告知总长
         mockMvc.perform(get("/api/v1/content/" + uuid).header("Range", "bytes=0-1,5-9"))
                 .andExpect(status().isRequestedRangeNotSatisfiable())
                 .andExpect(jsonPath("$.code").value(1001))
+                .andExpect(header().string("Content-Range", "bytes */" + epub.length))
                 .andExpect(header().exists("X-Trace-Id"));
     }
 
@@ -174,7 +177,8 @@ class ContentRangeIntegrationTest {
         String uuid = upload("valid.epub", BookFixtures.validEpub());
         mockMvc.perform(get("/api/v1/content/" + uuid).header("Range", "bytes=5-2"))
                 .andExpect(status().isRequestedRangeNotSatisfiable())
-                .andExpect(jsonPath("$.code").value(1001));
+                .andExpect(jsonPath("$.code").value(1001))
+                .andExpect(header().string("Content-Range", "bytes */" + BookFixtures.validEpub().length));
     }
 
     @Test
@@ -183,7 +187,8 @@ class ContentRangeIntegrationTest {
         String uuid = upload("valid.epub", epub);
         mockMvc.perform(get("/api/v1/content/" + uuid).header("Range", "bytes=" + epub.length + "-"))
                 .andExpect(status().isRequestedRangeNotSatisfiable())
-                .andExpect(jsonPath("$.code").value(1001));
+                .andExpect(jsonPath("$.code").value(1001))
+                .andExpect(header().string("Content-Range", "bytes */" + epub.length));
     }
 
     @Test

@@ -73,7 +73,9 @@ public class ContentController {
         try {
             range = rangeService.parse(rangeHeader, meta.totalSize());
         } catch (BizException exception) {
+            // Docs/08 §3.3-⑤/§7-6：416 必须携带 Content-Range: bytes */{total} 告知客户端总长
             return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + meta.totalSize())
                     .body(Result.fail(ResultCode.PARAM_INVALID));
         }
         InputStream stream = contentService.openStream(uuid, range.start(), range.end());
