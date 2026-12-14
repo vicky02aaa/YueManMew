@@ -80,6 +80,9 @@ describe('PdfRenderer（pdf.js 集成桥）', () => {
     const options: Record<string, unknown> = getDocumentMock.mock.calls[0]?.[0] ?? {};
     expect(String(options['url'])).toContain('/content/pdf-uuid');
     expect(options['disableAutoFetch']).toBe(true);
+    // DEF-3 复修：disableStream 必须为 true，pdfjs 才走 PDFFetchStreamRangeReader
+    // （初始请求即携带 Range: bytes=0-{chunk-1}），否则全量流直达浏览器
+    expect(options['disableStream']).toBe(true);
     expect(options['rangeChunkSize']).toBe(64 * 1024);
     const headers = (options['httpHeaders'] ?? {}) as Record<string, string>;
     expect(headers[TRACE_HEADER]).toBeTruthy();

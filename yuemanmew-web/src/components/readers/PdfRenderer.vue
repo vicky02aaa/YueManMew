@@ -142,13 +142,15 @@ const PdfRendererComponent = defineComponent({
       const load = async (): Promise<void> => {
         try {
           // DEF-3（T1.5-④）：交给 pdfjs 内容 URL 自行协商 HTTP Range（206 分段按需拉取），
-          // 禁止全量 fetchContent 预取；服务端不支持 Range 时 pdfjs 自动退回全量。
+          // 禁止全量 fetchContent 预取；disableStream:true 使 pdfjs 走
+          // PDFFetchStreamRangeReader（初始请求即携带 Range: bytes=0-{chunk-1}），
+          // 否则 PDFFetchStreamReader 会先全量拉取整份文件（QA Round 2 实证）。
           pdfDoc = await getDocument({
             url: contentUrl(props.ctx.uuid),
             httpHeaders: { [TRACE_HEADER]: createTraceId() },
             rangeChunkSize: RANGE_CHUNK_SIZE,
             disableAutoFetch: true,
-            disableStream: false,
+            disableStream: true,
           }).promise;
           pageCount.value = pdfDoc.numPages;
           const bridge: ReaderBridge = props.bridge;
