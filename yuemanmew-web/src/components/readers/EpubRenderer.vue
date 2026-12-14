@@ -6,6 +6,7 @@
 import { type App, createApp, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import ePub, { type Book, type Rendition } from 'epubjs';
 import { fetchContent } from '@/api/modules/content';
+import { estimateProgressPercent } from './progressPercent';
 import type { ReaderBridge, ReaderContext, ReaderRenderer, ReaderTocItem } from './types';
 
 /** epub.js 导航条目的宽松结构（兼容 nav 数组、forEach 迭代两种来源）。 */
@@ -53,13 +54,32 @@ const EpubRendererComponent = defineComponent({
     let rendition: Rendition | null = null;
     let tocItems: ReaderTocItem[] = [];
 
-    /** 统一的定位回传：百分比 + CFI 精确定位 + §7-8 spine 序号（0 起）。 */
+    /** 已加载 spine 总章节数（locations.generate() 未启用，供百分比估算，B-8）。 */
+    const spineTotal = (): number => {
+      const items = (book?.spine as unknown as { items?: unknown[] } | undefined)?.items;
+      return Array.isArray(items) ? items.length : 0;
+    };
+
+    /**
+     * 统一的定位回传：CFI 精确定位 + §7-8 spine 序号（0 起）+ 展示百分比。
+     * percentage 依赖 locations.generate()（未启用）恒为 undefined，
+     * 改按 spine 序号估算（progressPercent.ts，B-8）；无法定位时跳过回传，
+     * 绝不回传 0% 以免工具栏误显。
+     */
     const reportLocation = (location: {
       start?: { index?: number; percentage?: number; cfi?: string };
     }): void => {
       const start = location.start ?? {};
+      const percent: number | undefined = estimateProgressPercent(
+        typeof start.percentage === 'number' ? start.percentage : undefined,
+        typeof start.index === 'number' ? start.index : undefined,
+        spineTotal(),
+      );
+      if (percent === undefined) {
+        return;
+      }
       props.ctx.onProgress?.({
-        position: Math.round((start.percentage ?? 0) * 100),
+        position: percent,
         cfi: start.cfi,
         spineIndex: typeof start.index === 'number' ? start.index : undefined,
       });

@@ -7,8 +7,10 @@ const { epubMock, bookMock, renditionMock } = vi.hoisted(() => {
   const renditionMock = {
     display: vi.fn(async (): Promise<unknown> => undefined),
     on: vi.fn(),
+    // B-8 复修：真实数据流中 percentage 依赖 locations.generate()（阶段 1 未启用），
+    // mock 不含 percentage，才能反映「按 spine 序号估算」的真实计算路径
     currentLocation: vi.fn((): unknown => ({
-      start: { index: 2, percentage: 0.4, cfi: 'epubcfi(/6/4)' },
+      start: { index: 2, cfi: 'epubcfi(/6/4)' },
     })),
     destroy: vi.fn(),
   };
@@ -25,6 +27,8 @@ const { epubMock, bookMock, renditionMock } = vi.hoisted(() => {
         },
       }),
     },
+    // spine 总章节数供百分比估算（B-8）：5 章、恢复位 index=2 → (2+1)/5 = 60%
+    spine: { items: [{}, {}, {}, {}, {}] },
     destroy: vi.fn(),
   };
   const epubMock = vi.fn((): unknown => bookMock);
@@ -130,6 +134,58 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     expect(progressList[0]).toEqual({ position: 42, cfi: 'epubcfi(/6/4)', spineIndex: 1 });
   });
 
+  it('relocated 缺少 percentage 时按 spine 序号估算展示百分比（B-8）', async () => {
+    const progressList: Array<{ position: number; cfi?: string; spineIndex?: number }> = [];
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          onProgress: (progress): void => {
+            progressList.push({
+              position: progress.position,
+              cfi: progress.cfi,
+              spineIndex: progress.spineIndex,
+            });
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+
+    const relocatedHandler = renditionMock.on.mock.calls.find(
+      (call): boolean => call[0] === 'relocated',
+    )?.[1];
+    // 真实数据流：locations.generate() 未启用 → percentage undefined；
+    // index=2 / 总 5 章 → (2+1)/5 = 60%，不再回传 0%
+    (relocatedHandler as (location: unknown) => void)({
+      start: { index: 2, cfi: 'epubcfi(/6/4)' },
+    });
+    expect(progressList[0]).toEqual({ position: 60, cfi: 'epubcfi(/6/4)', spineIndex: 2 });
+  });
+
+  it('spine 未就绪时跳过进度回传（不回传 0%）', async () => {
+    const progressList: Array<{ position: number }> = [];
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          onProgress: (progress): void => {
+            progressList.push({ position: progress.position });
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+
+    const relocatedHandler = renditionMock.on.mock.calls.find(
+      (call): boolean => call[0] === 'relocated',
+    )?.[1];
+    (relocatedHandler as (location: unknown) => void)({ start: {} });
+    expect(progressList).toEqual([]);
+  });
+
   it('bridge.goto 委托 rendition.display', async () => {
     const bridge: ReaderBridge = {};
     const wrapper = mount(EpubRenderer, { props: { ctx: makeCtx(), bridge } });
@@ -204,7 +260,8 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     await flushPromises();
 
     expect(renditionMock.currentLocation).toHaveBeenCalledTimes(1);
-    expect(progressList.at(-1)).toEqual({ position: 40, cfi: 'epubcfi(/6/4)', spineIndex: 2 });
+    // 真实数据流（无 percentage）：index=2 / 总 5 章 → (2+1)/5 = 60%，不再是 0%
+    expect(progressList.at(-1)).toEqual({ position: 60, cfi: 'epubcfi(/6/4)', spineIndex: 2 });
   });
 
   it('无初始进度时不补发 currentLocation（交由 relocated 事件驱动）', async () => {
