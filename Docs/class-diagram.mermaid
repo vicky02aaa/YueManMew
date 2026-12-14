@@ -1,0 +1,170 @@
+// YueManMew 阶段 1 类图（增量）—— 提取自 Docs/08 §3.1
+classDiagram
+    %% ===== 公共层增量 =====
+    class ValidBookFileValidator {
+        +isValid(MultipartFile value, ConstraintValidatorContext ctx) boolean
+    }
+    class FileMagicUtil {
+        +detect(InputStream in, String fileName) BookFormat$
+        +isEpub(InputStream in) boolean$
+        +isPdf(InputStream in) boolean$
+    }
+    class ZipSafetyUtil {
+        +validate(InputStream in, StorageProperties props) void$
+    }
+    %% ===== 基础设施层 =====
+    class FileStorage {
+        <<interface>>
+        +save(InputStream in, String originalName) StoredFile
+        +openStream(String uuid, long start, long end) InputStream
+        +delete(String uuid) void
+        +exists(String uuid) boolean
+    }
+    class LocalDiskStorage {
+        -StorageProperties props
+        -Path rootPath
+    }
+    class StoredFile {
+        -String uuid
+        -long size
+    }
+    class EventPublisher {
+        <<interface>>
+        +publish(DomainEvent event, String routingKey) void
+    }
+    class RabbitEventPublisher {
+        -RabbitTemplate rabbitTemplate
+    }
+    class DomainEvent {
+        -String eventId
+        -Instant occurredAt
+        -String traceId
+        -String type
+    }
+    class BookUploadedEvent {
+        -String bookUuid
+        -String title
+        -BookFormat format
+    }
+    %% ===== format SPI =====
+    class FormatHandler {
+        <<interface>>
+        +format() BookFormat
+        +order() int
+        +handle(FormatContext ctx) FormatResult
+    }
+    class FormatHandlerRegistry {
+        -Map~BookFormat, FormatHandler~ handlers
+        +get(BookFormat f) FormatHandler
+    }
+    class FormatContext {
+        -InputStream content
+        -BookFormat detectedFormat
+        -String originalFileName
+        -long fileSize
+    }
+    class FormatResult {
+        -String title
+        -String author
+        -String encoding
+        -Integer pageCount
+        -InputStream transcodedContent
+        -long transcodedSize
+    }
+    class EpubFormatHandler
+    class PdfFormatHandler
+    class TxtFormatHandler
+    class CharsetDetector {
+        +detect(InputStream in) Optional~String~$
+    }
+    class MetadataExtractor {
+        <<interface>>
+        +extract(InputStream epub) BookMetadata
+    }
+    class EpubMetadataExtractor
+    class BookMetadata {
+        -String title
+        -String author
+        -int spineCount
+    }
+    %% ===== book 模块 =====
+    class BookController {
+        +upload(BookUploadDTO dto) Result~BookVO~
+        +list(BookQuery q) Result~PageResult~BookVO~~
+        +getByUuid(String uuid) Result~BookVO~
+        +delete(Long id) Result~Void~
+    }
+    class BookService {
+        <<interface>>
+        +upload(BookUploadDTO dto) BookVO
+        +list(BookQuery q) PageResult~BookVO~
+        +getByUuid(String uuid) BookVO
+        +delete(Long id) void
+    }
+    class BookServiceImpl {
+        -FileStorage fileStorage
+        -FormatHandlerRegistry registry
+        -EventPublisher eventPublisher
+        -BookConverter converter
+    }
+    class BookUploadDTO {
+        -MultipartFile file
+        -String title
+    }
+    class BookVO {
+        -String id
+        -String uuid
+        -String title
+        -String author
+        -BookFormat format
+        -Long fileSize
+        -String encoding
+        -Integer pageCount
+        -LocalDateTime createdAt
+    }
+    class BookQuery {
+        -Integer pageNum
+        -Integer pageSize
+        -String keyword
+        -String format
+    }
+    %% ===== reader 模块 =====
+    class ContentController {
+        +read(String uuid, String rangeHeader) ResponseEntity
+    }
+    class ContentService {
+        <<interface>>
+        +open(String uuid, String rangeHeader) ContentPayload
+    }
+    class RangeService {
+        +parse(String header, long totalSize) RangeSpec
+    }
+    class RangeSpec {
+        -long start
+        -long end
+        -long total
+    }
+    %% ===== 关系 =====
+    BookController --> BookService
+    BookServiceImpl ..> FileStorage : save/openStream
+    BookServiceImpl ..> FormatHandlerRegistry : get(format)
+    BookServiceImpl ..> EventPublisher : publish(BookUploadedEvent)
+    BookUploadedEvent --|> DomainEvent
+    RabbitEventPublisher ..|> EventPublisher
+    LocalDiskStorage ..|> FileStorage
+    FileStorage o-- StoredFile
+    FormatHandler <|.. EpubFormatHandler
+    FormatHandler <|.. PdfFormatHandler
+    FormatHandler <|.. TxtFormatHandler
+    FormatHandlerRegistry o-- FormatHandler : 启动自动收集
+    EpubFormatHandler ..> MetadataExtractor : 委托
+    MetadataExtractor <|.. EpubMetadataExtractor
+    EpubMetadataExtractor ..> BookMetadata : 产出
+    TxtFormatHandler ..> CharsetDetector : 探测编码
+    ContentController --> ContentService
+    ContentService ..> FileStorage : openStream(uuid,start,end)
+    ContentService ..> RangeService : parse(header,total)
+    ContentService o-- RangeSpec
+    ValidBookFileValidator ..> BookUploadDTO : 校验
+    FileMagicUtil ..> FormatContext : 识别格式
+    ZipSafetyUtil ..> FormatContext : 安全预检

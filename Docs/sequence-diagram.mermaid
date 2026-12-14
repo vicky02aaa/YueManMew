@@ -1,0 +1,118 @@
+// YueManMew 阶段 1 时序图（增量）—— 提取自 Docs/08 §4
+// 图 1：上传 → 校验 → 落盘 → 入库 → 事件发布（主链路）
+sequenceDiagram
+    autonumber
+    participant U as 游客
+    participant V as UploadView
+    participant A as Axios(api/modules/book.ts)
+    participant C as BookController
+    participant S as BookServiceImpl
+    participant M as FileMagicUtil/ZipSafetyUtil
+    participant R as FormatHandlerRegistry
+    participant H as FormatHandler(EPUB/PDF/TXT)
+    participant FS as FileStorage(LocalDiskStorage)
+    participant DB as BookMapper(MySQL)
+    participant E as EventPublisher(Rabbit)
+
+    U->>V: 拖拽/选择文件
+    V->>V: utils/file.ts 前端预校验(后缀+500MB)
+    V->>A: uploadBook(FormData, onUploadProgress)
+    A->>C: POST /api/v1/books (multipart, X-Trace-Id)
+    C->>C: @Validated(@ValidBookFile：非空/后缀/大小)
+    C->>S: upload(dto)
+    S->>M: magic bytes 识别 + zip 安全校验
+    M-->>S: BookFormat（违规→BizException 1002/1004，未落盘）
+    S->>R: get(format)
+    R-->>S: FormatHandler
+    S->>H: handle(FormatContext)
+    H-->>S: FormatResult(元数据/编码/页数/TXT 转码流)
+    S->>FS: save(流, 原始文件名)
+    FS->>FS: 磁盘余量检查→临时文件→ATOMIC_MOVE 为 {uuid}
+    FS-->>S: StoredFile(uuid, size)
+    S->>DB: insert(Book)（UTC 自动填充）
+    S->>E: publish(BookUploadedEvent, "book.uploaded")
+    Note over E: AmqpException→warn 降级，不阻断
+    S-->>C: BookVO
+    C-->>A: Result.ok(BookVO)（HTTP 200）
+    A-->>V: 解包 data；onUploadProgress 0→100%
+    V->>V: bookshelfStore.add(entry)→ym:v1:bookshelf
+
+// 图 2：EPUB 阅读链路
+sequenceDiagram
+    autonumber
+    participant U as 游客
+    participant V as ReaderView
+    participant Reg as readers/registry.ts
+    participant Rd as EpubRenderer
+    participant Ej as epub.js
+    participant C as ContentController
+    participant S as ContentService
+    participant FS as LocalDiskStorage
+
+    U->>V: 书架打开 /read/:bookId
+    V->>V: getBook(bookId) 取 BookVO(format=EPUB)
+    V->>Reg: getRenderer('EPUB')
+    Reg-->>V: EpubRenderer
+    V->>Rd: render(container, ctx{uuid,onProgress})
+    Rd->>Ej: ePub(CONTENT_ENDPOINTS.read(uuid))
+    Ej->>C: GET /api/v1/content/{uuid}（自动带 Range）
+    C->>S: open(uuid, rangeHeader)
+    S->>S: RangeService.parse（单段）
+    S->>FS: openStream(uuid, start, end)
+    FS-->>C: InputStream → 206 + Content-Range
+    C-->>Ej: 字节流（OCF 容器）
+    Ej->>Rd: 目录(NCX/nav)渲染 + 章节 spine 加载（相对路径图片自动解析）
+    U->>Rd: 点击目录章节 / 翻页
+    Rd->>V: ctx.onProgress({position:spineIndex, cfi})
+    V->>V: readerStore.saveProgress→ym:v1:reader
+    Note over Rd,V: 路由离开→onUnmounted→rendition.destroy()
+
+// 图 3：PDF Range 分发链路（单段 206、无缓存直读）
+sequenceDiagram
+    autonumber
+    participant U as 游客
+    participant Rd as PdfRenderer
+    participant Pj as pdfjs-dist(worker)
+    participant C as ContentController
+    participant S as ContentService
+    participant RS as RangeService
+    participant FS as LocalDiskStorage
+
+    U->>Rd: 打开 PDF 书籍
+    Rd->>Pj: getDocument({url: /api/v1/content/{uuid}})
+    Pj->>C: GET Range: bytes=0-65535（按需首屏字节）
+    C->>S: open(uuid, "bytes=0-65535")
+    S->>RS: parse(header, total)
+    RS-->>S: RangeSpec{0,65535,total}（多段/非法→BizException 1001）
+    S->>FS: openStream(uuid, 0, 65535)
+    FS-->>S: InputStream(恰好区间字节)
+    S-->>C: 206 + Content-Range: bytes 0-65535/{total} + Accept-Ranges: bytes
+    C-->>Pj: Partial Content
+    Pj->>Pj: 解析 xref → 渲染第 1 页
+    U->>Rd: 翻页/缩放（仅拉取所需页字节）
+    Rd->>V: ctx.onProgress({position: 当前页码})
+    Note over C,RS: 越界→HTTP 416 + Content-Range: bytes */{total} + body{code:1001}
+
+// 图 4：TXT 转码与虚拟滚动链路（上传期已转 UTF-8）
+sequenceDiagram
+    autonumber
+    participant U as 游客
+    participant Rd as TxtRenderer
+    participant VS as useVirtualScroll
+    participant Dsc as DynamicScroller(vue-virtual-scroller)
+    participant C as ContentController
+    participant FS as LocalDiskStorage
+
+    Note over Rd: 上传时 CharsetDetector 已探测(UTF-8/GBK/BIG5)<br/>并流式转 UTF-8 落盘，encoding 已入库
+    U->>Rd: 打开 TXT 书籍
+    Rd->>C: GET /api/v1/content/{uuid}（全量，恒 UTF-8）
+    C->>FS: openStream(uuid, 0, -1)
+    FS-->>C: 200 全量流（10MB 级可接受）
+    C-->>Rd: ArrayBuffer → TextDecoder('utf-8')
+    Rd->>VS: splitSegments(text)（按段落/行切块 + "第X章"正则章节索引）
+    VS->>Dsc: items=分段数组
+    Dsc->>Dsc: 仅渲染可视区 ± 缓冲（DOM 节点 <200）
+    U->>Dsc: 滚动/点击章节跳转 scrollToItem(chapterIndex)
+    VS-->>Rd: 滚动比例（0~10000 万分比）
+    Rd->>Rd: ctx.onProgress({position: ratio})
+    Note over VS: 若 T1.6-③ 不达标→启用预留降级接口<br/>GET /content/{uuid}/lines?from=&to=（固定行高窗口）
