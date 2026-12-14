@@ -62,8 +62,9 @@ const EpubRendererComponent = defineComponent({
 
     /**
      * 统一的定位回传：CFI 精确定位 + §7-8 spine 序号（0 起）+ 展示百分比。
-     * percentage 依赖 locations.generate()（未启用）恒为 undefined，
-     * 改按 spine 序号估算（progressPercent.ts，B-8）；无法定位时跳过回传，
+     * percentage 依赖 locations.generate()（未启用），epub.js 以定义值 0 上报，
+     * 由 estimateProgressPercent 的 >0 守卫统一走 spine 估算（B-8 终守卫）；
+     * 仅 percentage===0 且 spine 未就绪时返回 undefined → 跳过回传，
      * 绝不回传 0% 以免工具栏误显。
      */
     const reportLocation = (location: {

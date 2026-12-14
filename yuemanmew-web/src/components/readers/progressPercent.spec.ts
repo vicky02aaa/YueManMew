@@ -7,6 +7,16 @@ describe('estimateProgressPercent（B-8 展示百分比计算）', () => {
     expect(estimateProgressPercent(0.999, 0, 10)).toBe(100);
   });
 
+  it('percentage 为 0（epub.js 以定义值 0 上报）时必须走 spine 估算，不得短路返回 0%', () => {
+    expect(estimateProgressPercent(0, 2, 5)).toBe(60);
+    expect(estimateProgressPercent(0, 0, 5)).toBe(20);
+  });
+
+  it('percentage 为 0 且 spine 未就绪时返回 undefined（调用方跳过回传）', () => {
+    expect(estimateProgressPercent(0, undefined, 5)).toBeUndefined();
+    expect(estimateProgressPercent(0, 2, 0)).toBeUndefined();
+  });
+
   it('percentage 缺失时按 (spineIndex + 1) / totalSpine 估算（真实数据流）', () => {
     expect(estimateProgressPercent(undefined, 2, 5)).toBe(60);
     expect(estimateProgressPercent(undefined, 0, 5)).toBe(20);

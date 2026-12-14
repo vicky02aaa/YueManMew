@@ -164,6 +164,36 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     expect(progressList[0]).toEqual({ position: 60, cfi: 'epubcfi(/6/4)', spineIndex: 2 });
   });
 
+  it('percentage 为 0（定义值）时不得短路回传 0%，必须走 spine 估算（B-8 终守卫）', async () => {
+    const progressList: Array<{ position: number; cfi?: string; spineIndex?: number }> = [];
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          onProgress: (progress): void => {
+            progressList.push({
+              position: progress.position,
+              cfi: progress.cfi,
+              spineIndex: progress.spineIndex,
+            });
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+
+    const relocatedHandler = renditionMock.on.mock.calls.find(
+      (call): boolean => call[0] === 'relocated',
+    )?.[1];
+    // QA 实证：epub.js 事件把 start.percentage 以定义值 0 上报（非 undefined），
+    // 旧实现 typeof === 'number' 短路返回 0；守卫后 index=2 / 5 章 → 60%
+    (relocatedHandler as (location: unknown) => void)({
+      start: { percentage: 0, index: 2, cfi: 'epubcfi(/6/4)' },
+    });
+    expect(progressList[0]).toEqual({ position: 60, cfi: 'epubcfi(/6/4)', spineIndex: 2 });
+  });
+
   it('spine 未就绪时跳过进度回传（不回传 0%）', async () => {
     const progressList: Array<{ position: number }> = [];
     const bridge: ReaderBridge = {};
