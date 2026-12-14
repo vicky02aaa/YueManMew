@@ -15,8 +15,11 @@ import org.springframework.stereotype.Component;
 /**
  * PDF format handler: counts pages by scanning for {@code /Type /Page} objects
  * ({@code /Type /Pages} excluded) in a streaming single pass — no PDFBox by design
- * (Docs/08 §8-3, page_count 仅作前端参考). When no page object is found (e.g. PDF 1.5+
- * object streams), pageCount stays null as the documented fallback.
+ * (Docs/08 §8-3, page_count 仅作前端参考). Reading is block-buffered (≥1MB chunks,
+ * Docs/09 DEF-1: per-byte reads made a 60MB upload stall for ~21 minutes) and the
+ * scan stops after {@value #MAX_SCAN_BYTES} bytes, falling back to a null
+ * page count beyond the cap. When no page object is found (e.g. PDF 1.5+ object
+ * streams), pageCount stays null as the documented fallback.
  */
 @Slf4j
 @Component
@@ -25,6 +28,10 @@ public class PdfFormatHandler implements FormatHandler {
     private static final byte[] PATTERN_WITH_SPACE = "/Type /Page".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] PATTERN_COMPACT = "/Type/Page".getBytes(StandardCharsets.US_ASCII);
     private static final int WINDOW_SIZE = 32;
+    /** 单次块读取大小：消除逐字节 JNI 读调用（Docs/09 DEF-1 修复）。 */
+    private static final int SCAN_CHUNK_SIZE = 1024 * 1024;
+    /** 扫描字节上限：超过后停止读取，page_count 兜底 null（仅作参考字段）。 */
+    private static final long MAX_SCAN_BYTES = 32L * 1024 * 1024;
 
     @Override
     public BookFormat format() {
@@ -41,76 +48,84 @@ public class PdfFormatHandler implements FormatHandler {
     }
 
     /**
-     * Streaming page counter: keeps a sliding window of the last bytes, matches
-     * {@code /Type /Page} or {@code /Type/Page} and delays counting by one byte so a
-     * trailing {@code s} ({@code /Type /Pages}) is never counted.
+     * Block-buffered page counter (Docs/09 DEF-1): reads {@link #SCAN_CHUNK_SIZE} chunks
+     * instead of per-byte {@code read()}, matches {@code /Type /Page} or {@code /Type/Page}
+     * across chunk boundaries and delays counting by one byte so a trailing {@code s}
+     * ({@code /Type /Pages}) is never counted. Stops reading once the scan cap is reached.
      *
      * @param in pdf content stream (consumed)
-     * @return page count, or null when no page object matched
+     * @return page count, or null when no page object matched or the scan cap was exceeded
      * @throws IOException on read failure
      */
     private Integer countPages(InputStream in) throws IOException {
-        SlidingWindow window = new SlidingWindow(WINDOW_SIZE);
+        byte[] chunk = new byte[SCAN_CHUNK_SIZE];
+        PatternScanner scanner = new PatternScanner();
         int pages = 0;
-        int value;
-        while ((value = in.read()) != -1) {
-            if (window.takePendingMatch(value)) {
-                pages++;
+        long scanned = 0;
+        int read;
+        while ((read = in.read(chunk)) != -1) {
+            scanned += read;
+            if (scanned > MAX_SCAN_BYTES) {
+                log.info("PDF page scan exceeded {} bytes cap, falling back to null page count", MAX_SCAN_BYTES);
+                return null;
             }
-            window.push((byte) value);
-            if (window.endsWith(PATTERN_WITH_SPACE) || window.endsWith(PATTERN_COMPACT)) {
-                window.markPending();
-            }
+            pages += scanner.feed(chunk, read);
         }
-        if (window.consumePendingAtEof()) {
+        if (scanner.consumePendingAtEof()) {
             pages++;
         }
         return pages > 0 ? pages : null;
     }
 
-    /** Fixed-size byte window with a one-byte-delayed match flag. */
-    private static final class SlidingWindow {
+    /**
+     * Streaming pattern matcher over a fixed-size ring window with a one-byte-delayed
+     * match flag, carrying match state across chunk boundaries.
+     */
+    private static final class PatternScanner {
 
-        private final byte[] buffer;
-        private int length;
+        private final byte[] ring = new byte[WINDOW_SIZE];
+        private int head;
+        private long filled;
         private boolean pendingMatch;
 
-        private SlidingWindow(int size) {
-            this.buffer = new byte[size];
-            this.length = 0;
-        }
-
-        private void push(byte value) {
-            if (length < buffer.length) {
-                buffer[length++] = value;
-            } else {
-                System.arraycopy(buffer, 1, buffer, 0, length - 1);
-                buffer[length - 1] = value;
+        /**
+         * Feeds one chunk into the window and returns matches completed inside it.
+         *
+         * @param chunk  raw bytes read from the stream
+         * @param length valid byte count in the chunk
+         * @return number of page-object matches completed by this chunk
+         */
+        private int feed(byte[] chunk, int length) {
+            int matches = 0;
+            for (int index = 0; index < length; index++) {
+                byte value = chunk[index];
+                if (pendingMatch) {
+                    pendingMatch = false;
+                    if (value != 's') {
+                        matches++;
+                    }
+                }
+                ring[head] = value;
+                head = (head + 1) % ring.length;
+                filled++;
+                if (endsWith(PATTERN_WITH_SPACE) || endsWith(PATTERN_COMPACT)) {
+                    pendingMatch = true;
+                }
             }
+            return matches;
         }
 
         private boolean endsWith(byte[] pattern) {
-            if (length < pattern.length) {
+            if (filled < pattern.length) {
                 return false;
             }
             for (int index = 0; index < pattern.length; index++) {
-                if (buffer[length - pattern.length + index] != pattern[index]) {
+                int position = (head - pattern.length + index + ring.length) % ring.length;
+                if (ring[position] != pattern[index]) {
                     return false;
                 }
             }
             return true;
-        }
-
-        private void markPending() {
-            pendingMatch = true;
-        }
-
-        private boolean takePendingMatch(int nextValue) {
-            if (!pendingMatch) {
-                return false;
-            }
-            pendingMatch = false;
-            return nextValue != 's';
         }
 
         private boolean consumePendingAtEof() {
