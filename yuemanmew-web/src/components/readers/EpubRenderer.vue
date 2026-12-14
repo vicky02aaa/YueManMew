@@ -53,6 +53,29 @@ const EpubRendererComponent = defineComponent({
     let rendition: Rendition | null = null;
     let tocItems: ReaderTocItem[] = [];
 
+    /** 统一的定位回传：百分比 + CFI 精确定位 + §7-8 spine 序号（0 起）。 */
+    const reportLocation = (location: {
+      start?: { index?: number; percentage?: number; cfi?: string };
+    }): void => {
+      const start = location.start ?? {};
+      props.ctx.onProgress?.({
+        position: Math.round((start.percentage ?? 0) * 100),
+        cfi: start.cfi,
+        spineIndex: typeof start.index === 'number' ? start.index : undefined,
+      });
+    };
+
+    /** 恢复定位完成后按 currentLocation() 补发一次进度（B-8：恢复后工具栏百分比同步）。 */
+    const reportCurrentLocation = (): void => {
+      if (rendition === null) {
+        return;
+      }
+      const located = rendition.currentLocation() as unknown as {
+        start?: { index?: number; percentage?: number; cfi?: string };
+      };
+      reportLocation(located);
+    };
+
     onMounted((): void => {
       const load = async (): Promise<void> => {
         try {
@@ -69,17 +92,7 @@ const EpubRendererComponent = defineComponent({
           };
           bridge.getToc = (): ReaderTocItem[] => tocItems;
           // relocated：回传展示百分比、CFI 精确定位与 §7-8 spine 序号（0 起）
-          rendition.on(
-            'relocated',
-            (location: { start?: { index?: number; percentage?: number; cfi?: string } }): void => {
-              const start = location.start ?? {};
-              props.ctx.onProgress?.({
-                position: Math.round((start.percentage ?? 0) * 100),
-                cfi: start.cfi,
-                spineIndex: typeof start.index === 'number' ? start.index : undefined,
-              });
-            },
-          );
+          rendition.on('relocated', reportLocation);
           // 初始定位（§7-8）：cfi 精确恢复优先，其次 spine 序号（0 起）
           const snapshot = props.ctx.initialProgress;
           if (snapshot !== undefined && snapshot.cfi !== undefined) {
@@ -88,6 +101,10 @@ const EpubRendererComponent = defineComponent({
             await rendition.display(snapshot.position);
           } else {
             await rendition.display();
+          }
+          if (snapshot !== undefined) {
+            // B-8：恢复后的 relocated 可能先于内部重定位完成而报 0%，补发一次最终定位
+            reportCurrentLocation();
           }
           const navigation: unknown = await book.loaded.navigation;
           tocItems = normalizeNavigation(navigation)

@@ -7,6 +7,9 @@ const { epubMock, bookMock, renditionMock } = vi.hoisted(() => {
   const renditionMock = {
     display: vi.fn(async (): Promise<unknown> => undefined),
     on: vi.fn(),
+    currentLocation: vi.fn((): unknown => ({
+      start: { index: 2, percentage: 0.4, cfi: 'epubcfi(/6/4)' },
+    })),
     destroy: vi.fn(),
   };
   const navItems: Array<{ label: string; href: string }> = [
@@ -45,6 +48,7 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
   beforeEach((): void => {
     renditionMock.display.mockClear();
     renditionMock.on.mockClear();
+    renditionMock.currentLocation.mockClear();
     renditionMock.destroy.mockClear();
     bookMock.renderTo.mockClear();
     bookMock.destroy.mockClear();
@@ -171,6 +175,45 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     await flushPromises();
 
     expect(renditionMock.display).toHaveBeenCalledWith('epubcfi(/6/4)');
+  });
+
+  it('恢复定位完成后补发 currentLocation 进度（工具栏百分比同步，B-8）', async () => {
+    const progressList: Array<{ position: number; cfi?: string; spineIndex?: number }> = [];
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          initialProgress: {
+            uuid: 'epub-uuid',
+            position: 40,
+            updatedAt: 'T0',
+            cfi: 'epubcfi(/6/4)',
+          },
+          onProgress: (progress): void => {
+            progressList.push({
+              position: progress.position,
+              cfi: progress.cfi,
+              spineIndex: progress.spineIndex,
+            });
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(renditionMock.currentLocation).toHaveBeenCalledTimes(1);
+    expect(progressList.at(-1)).toEqual({ position: 40, cfi: 'epubcfi(/6/4)', spineIndex: 2 });
+  });
+
+  it('无初始进度时不补发 currentLocation（交由 relocated 事件驱动）', async () => {
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, { props: { ctx: makeCtx(), bridge } });
+    await flushPromises();
+    await flushPromises();
+
+    expect(renditionMock.currentLocation).not.toHaveBeenCalled();
   });
 
   it('卸载时 destroy 无泄漏', async () => {
