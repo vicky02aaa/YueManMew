@@ -4,11 +4,13 @@ import { storage } from '@/utils/storage';
 
 const STORAGE_KEY = 'reader';
 
-/** 单本书的阅读进度快照（阶段0 仅结构，阶段1 由渲染器回写）。 */
+/** 单本书的阅读进度快照（cfi/format 为渲染器扩展字段，U4 起参与持久化）。 */
 export interface ReaderProgress {
   uuid: string;
   position: number;
   updatedAt: string;
+  cfi?: string;
+  format?: BookFormat;
 }
 
 export type ProgressMap = Record<string, ReaderProgress>;

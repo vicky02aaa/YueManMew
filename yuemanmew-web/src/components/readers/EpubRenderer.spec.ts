@@ -1,0 +1,165 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import EpubRenderer from './EpubRenderer.vue';
+import type { ReaderBridge, ReaderContext, ReaderTocItem } from './types';
+
+const { epubMock, bookMock, renditionMock } = vi.hoisted(() => {
+  const renditionMock = {
+    display: vi.fn(async (): Promise<unknown> => undefined),
+    on: vi.fn(),
+    destroy: vi.fn(),
+  };
+  const navItems: Array<{ label: string; href: string }> = [
+    { label: ' 第一章 ', href: 'chapter1.xhtml' },
+    { label: '第二章', href: 'chapter2.xhtml' },
+  ];
+  const bookMock = {
+    renderTo: vi.fn((_element: HTMLElement): unknown => renditionMock),
+    loaded: {
+      navigation: Promise.resolve({
+        forEach: (callback: (item: { label: string; href: string }) => void): void => {
+          navItems.forEach(callback);
+        },
+      }),
+    },
+    destroy: vi.fn(),
+  };
+  const epubMock = vi.fn((): unknown => bookMock);
+  return { epubMock, bookMock, renditionMock };
+});
+
+vi.mock('epubjs', (): Record<string, unknown> => ({ default: epubMock }));
+
+function makeCtx(overrides?: Partial<ReaderContext>): ReaderContext {
+  return {
+    bookId: '1',
+    uuid: 'epub-uuid',
+    format: 'EPUB',
+    container: document.createElement('div'),
+    book: { title: '测试电子书', author: '张三', encoding: null, pageCount: 3 },
+    ...overrides,
+  };
+}
+
+describe('EpubRenderer（epub.js 集成桥）', () => {
+  beforeEach((): void => {
+    renditionMock.display.mockClear();
+    renditionMock.on.mockClear();
+    renditionMock.destroy.mockClear();
+    bookMock.renderTo.mockClear();
+    bookMock.destroy.mockClear();
+    epubMock.mockClear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (): Promise<{ ok: boolean; arrayBuffer: () => Promise<ArrayBuffer> }> => ({
+        ok: true,
+        arrayBuffer: async (): Promise<ArrayBuffer> => new ArrayBuffer(16),
+      })),
+    );
+  });
+
+  afterEach((): void => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('挂载后用 ArrayBuffer 构建 Book 并渲染到宿主容器', async () => {
+    const bridge: ReaderBridge = {};
+    const wrapper = mount(EpubRenderer, { props: { ctx: makeCtx(), bridge } });
+    await flushPromises();
+    await flushPromises();
+
+    expect(epubMock).toHaveBeenCalledTimes(1);
+    expect(bookMock.renderTo).toHaveBeenCalledTimes(1);
+    expect(bookMock.renderTo.mock.calls[0]?.[0].dataset['testid']).toBe('epub-renderer');
+    expect(wrapper.find('[data-testid="epub-renderer"]').exists()).toBe(true);
+  });
+
+  it('NCX 导航异步就绪后通过 onToc 交付目录（label 去空白、target 为 href）', async () => {
+    const tocItems: ReaderTocItem[] = [];
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          onToc: (items: ReaderTocItem[]): void => {
+            tocItems.push(...items);
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(tocItems).toEqual([
+      { title: '第一章', target: 'chapter1.xhtml' },
+      { title: '第二章', target: 'chapter2.xhtml' },
+    ]);
+  });
+
+  it('relocated 事件回传进度（百分比 + CFI）', async () => {
+    const progressList: Array<{ position: number; cfi?: string }> = [];
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          onProgress: (progress): void => {
+            progressList.push({ position: progress.position, cfi: progress.cfi });
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+
+    const relocatedHandler = renditionMock.on.mock.calls.find(
+      (call): boolean => call[0] === 'relocated',
+    )?.[1];
+    expect(typeof relocatedHandler).toBe('function');
+    (relocatedHandler as (location: unknown) => void)({
+      start: { percentage: 0.42, cfi: 'epubcfi(/6/4)' },
+    });
+    expect(progressList[0]).toEqual({ position: 42, cfi: 'epubcfi(/6/4)' });
+  });
+
+  it('bridge.goto 委托 rendition.display', async () => {
+    const bridge: ReaderBridge = {};
+    const wrapper = mount(EpubRenderer, { props: { ctx: makeCtx(), bridge } });
+    await flushPromises();
+
+    bridge.goto?.('epubcfi(/6/8)');
+    expect(renditionMock.display).toHaveBeenCalledWith('epubcfi(/6/8)');
+    wrapper.unmount();
+  });
+
+  it('初始进度含 CFI 时按 CFI 恢复定位', async () => {
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          initialProgress: {
+            uuid: 'epub-uuid',
+            position: 40,
+            updatedAt: 'T0',
+            cfi: 'epubcfi(/6/4)',
+          },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(renditionMock.display).toHaveBeenCalledWith('epubcfi(/6/4)');
+  });
+
+  it('卸载时 destroy 无泄漏', async () => {
+    const bridge: ReaderBridge = {};
+    const wrapper = mount(EpubRenderer, { props: { ctx: makeCtx(), bridge } });
+    await flushPromises();
+
+    wrapper.unmount();
+    expect(renditionMock.destroy).toHaveBeenCalledTimes(1);
+    expect(bookMock.destroy).toHaveBeenCalledTimes(1);
+  });
+});

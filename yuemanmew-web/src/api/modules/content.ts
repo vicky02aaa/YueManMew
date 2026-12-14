@@ -1,5 +1,8 @@
+import { TRACE_HEADER, createTraceId } from '../request';
+
 /**
- * 内容/Range API 类型化占位（阶段0 仅路径与工具函数，阶段1 填充阅读器调用）。
+ * 内容/Range API：二进制正文绕过 axios Result 解包拦截器，
+ * 使用原生 fetch（EPUB/PDF 交 ArrayBuffer，TXT 交 UTF-8 文本）。
  */
 
 export const CONTENT_ENDPOINTS = {
@@ -17,5 +20,50 @@ export function buildRangeHeader(range: ContentRange): string {
   return `bytes=${range.start}-${range.end}`;
 }
 
-/** 内容分发载荷：阶段1 以 ArrayBuffer 交给 pdfjs-dist。 */
+/** 内容分发载荷：以 ArrayBuffer 交给 pdfjs-dist / epubjs。 */
 export type ContentResult = ArrayBuffer;
+
+/** 读取环境配置的 API 前缀（与 axios baseURL 保持一致）。 */
+function apiBaseUrl(): string {
+  return import.meta.env.VITE_API_BASE_URL || '/api/v1';
+}
+
+/** 拼接内容分发完整 URL。 */
+export function contentUrl(uuid: string): string {
+  return `${apiBaseUrl()}${CONTENT_ENDPOINTS.read(uuid)}`;
+}
+
+/** 构造带链路标识的 fetch 头。 */
+function contentHeaders(): Record<string, string> {
+  return { [TRACE_HEADER]: createTraceId() };
+}
+
+/** 校验 fetch 响应；失败抛出可读错误（渲染器统一捕获展示）。 */
+function assertOk(response: Response): void {
+  if (!response.ok) {
+    throw new Error(`内容加载失败：HTTP ${response.status}`);
+  }
+}
+
+/** 拉取完整二进制内容。 */
+export async function fetchContent(uuid: string): Promise<ArrayBuffer> {
+  const response: Response = await fetch(contentUrl(uuid), { headers: contentHeaders() });
+  assertOk(response);
+  return response.arrayBuffer();
+}
+
+/** 拉取单段区间内容（后端返回 206，Content-Range 由调用方自行校验）。 */
+export async function fetchContentRange(uuid: string, range: ContentRange): Promise<ArrayBuffer> {
+  const response: Response = await fetch(contentUrl(uuid), {
+    headers: { ...contentHeaders(), Range: buildRangeHeader(range) },
+  });
+  assertOk(response);
+  return response.arrayBuffer();
+}
+
+/** 拉取文本内容（后端 TXT 已统一转码为 UTF-8）。 */
+export async function fetchContentText(uuid: string): Promise<string> {
+  const response: Response = await fetch(contentUrl(uuid), { headers: contentHeaders() });
+  assertOk(response);
+  return response.text();
+}

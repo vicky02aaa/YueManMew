@@ -1,7 +1,8 @@
 import type { PageResult } from '../types';
+import { request } from '../request';
 
 /**
- * 书籍 API 类型化占位（阶段0 仅路径与类型，不发出任何请求；阶段1 填充实现）。
+ * 书籍 API 类型化封装（阶段1 先补详情接口；上传/列表/删除属于 U4）。
  */
 
 export const BOOK_ENDPOINTS = {
@@ -28,3 +29,8 @@ export type BookListResult = PageResult<BookVO>;
 
 /** 详情接口载荷。 */
 export type BookDetailResult = BookVO;
+
+/** 按 uuid 查询书籍详情（阅读器容器入口依赖）。 */
+export function getBook(uuid: string): Promise<BookDetailResult> {
+  return request.get<BookDetailResult>(BOOK_ENDPOINTS.detail(uuid));
+}

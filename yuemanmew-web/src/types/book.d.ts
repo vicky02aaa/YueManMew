@@ -1,4 +1,4 @@
-/** 书籍领域类型占位（阶段0 只定义类型，不含任何业务实现）。 */
+/** 书籍领域类型（阶段1 起对齐后端 BookVO 全量出参）。 */
 export {};
 
 declare global {
@@ -13,5 +13,11 @@ declare global {
     author: string | null;
     format: BookFormat;
     fileSize: number;
+    /** 后端解析出的原文件编码（TXT 专属，其余为 null）。 */
+    encoding?: string | null;
+    /** 页数语义（§8-3）：PDF=页数、EPUB=spine 数、TXT=章节数（可为 null）。 */
+    pageCount?: number | null;
+    createdAt?: string;
+    updatedAt?: string;
   }
 }
