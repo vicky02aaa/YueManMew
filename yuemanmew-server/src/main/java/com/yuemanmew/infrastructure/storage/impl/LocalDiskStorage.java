@@ -119,6 +119,13 @@ public class LocalDiskStorage implements FileStorage {
         return rootPath.toFile().getUsableSpace();
     }
 
+    /**
+     * Moves the temp file to its final target. Prefers {@code ATOMIC_MOVE}; on
+     * {@code AtomicMoveNotSupportedException} (e.g. temp and target on different
+     * volumes, Docs/09 B-9) it falls back to a non-atomic {@code REPLACE_EXISTING}
+     * move — a half-written target is theoretically possible in that window, so
+     * deployments must keep the temp directory on the same volume as the storage root.
+     */
     private void moveToTarget(Path temp, Path target) throws IOException {
         try {
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
