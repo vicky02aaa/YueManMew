@@ -10,6 +10,10 @@
 .env
 .env.*
 !.env.example
+# 前端环境变量不含密钥（仅 API 地址与功能开关），放行入库
+!yuemanmew-web/.env
+!yuemanmew-web/.env.development
+!yuemanmew-web/.env.production
 
 # 运行时数据
 storage/
