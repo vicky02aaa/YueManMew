@@ -1,0 +1,27 @@
+# 构建产物
+**/target/
+**/dist/
+**/coverage/
+
+# 依赖
+**/node_modules/
+
+# 本地环境与密钥（.env.example 必须入库）
+.env
+.env.*
+!.env.example
+
+# 运行时数据
+storage/
+logs/
+*.log
+
+# IDE / 系统
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# WorkBuddy 工作区记忆（本地 AI 协作数据，不入库）
+.workbuddy/
