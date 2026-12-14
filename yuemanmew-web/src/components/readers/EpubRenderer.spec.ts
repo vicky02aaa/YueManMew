@@ -97,14 +97,18 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     ]);
   });
 
-  it('relocated 事件回传进度（百分比 + CFI）', async () => {
-    const progressList: Array<{ position: number; cfi?: string }> = [];
+  it('relocated 事件回传进度（百分比 + CFI + spine 序号，§7-8）', async () => {
+    const progressList: Array<{ position: number; cfi?: string; spineIndex?: number }> = [];
     const bridge: ReaderBridge = {};
     mount(EpubRenderer, {
       props: {
         ctx: makeCtx({
           onProgress: (progress): void => {
-            progressList.push({ position: progress.position, cfi: progress.cfi });
+            progressList.push({
+              position: progress.position,
+              cfi: progress.cfi,
+              spineIndex: progress.spineIndex,
+            });
           },
         }),
         bridge,
@@ -117,9 +121,9 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     )?.[1];
     expect(typeof relocatedHandler).toBe('function');
     (relocatedHandler as (location: unknown) => void)({
-      start: { percentage: 0.42, cfi: 'epubcfi(/6/4)' },
+      start: { index: 1, percentage: 0.42, cfi: 'epubcfi(/6/4)' },
     });
-    expect(progressList[0]).toEqual({ position: 42, cfi: 'epubcfi(/6/4)' });
+    expect(progressList[0]).toEqual({ position: 42, cfi: 'epubcfi(/6/4)', spineIndex: 1 });
   });
 
   it('bridge.goto 委托 rendition.display', async () => {
@@ -130,6 +134,22 @@ describe('EpubRenderer（epub.js 集成桥）', () => {
     bridge.goto?.('epubcfi(/6/8)');
     expect(renditionMock.display).toHaveBeenCalledWith('epubcfi(/6/8)');
     wrapper.unmount();
+  });
+
+  it('无 CFI 时按 §7-8 spine 序号（0 起）恢复定位', async () => {
+    const bridge: ReaderBridge = {};
+    mount(EpubRenderer, {
+      props: {
+        ctx: makeCtx({
+          initialProgress: { uuid: 'epub-uuid', position: 2, updatedAt: 'T0' },
+        }),
+        bridge,
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(renditionMock.display).toHaveBeenCalledWith(2);
   });
 
   it('初始进度含 CFI 时按 CFI 恢复定位', async () => {

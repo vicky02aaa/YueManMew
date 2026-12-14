@@ -99,13 +99,13 @@ describe('TxtRenderer（虚拟滚动文本桥）', () => {
     ]);
   });
 
-  it('虚拟滚动 update 事件回传阅读进度百分比', async () => {
-    const progressList: number[] = [];
+  it('滚动窗口变化回传展示百分比与 §7-8 万分比', async () => {
+    const progressList: Array<{ position: number; permyriad?: number }> = [];
     const wrapper = mount(TxtRenderer, {
       props: {
         ctx: makeCtx({
           onProgress: (progress): void => {
-            progressList.push(progress.position);
+            progressList.push({ position: progress.position, permyriad: progress.permyriad });
           },
         }),
         bridge: {},
@@ -116,7 +116,7 @@ describe('TxtRenderer（虚拟滚动文本桥）', () => {
     const scroller = wrapper.findComponent({ name: 'DynamicScrollerStub' });
     expect(scroller.exists()).toBe(true);
     scroller.vm.$emit('update', 2);
-    expect(progressList).toEqual([50]);
+    expect(progressList).toEqual([{ position: 50, permyriad: 5000 }]);
   });
 
   it('bridge.goto 滚动到指定章节行', async () => {
@@ -129,12 +129,12 @@ describe('TxtRenderer（虚拟滚动文本桥）', () => {
     wrapper.unmount();
   });
 
-  it('初始进度按百分比恢复到对应行', async () => {
+  it('初始进度按 §7-8 万分比恢复到对应行', async () => {
     const bridge: ReaderBridge = {};
     mount(TxtRenderer, {
       props: {
         ctx: makeCtx({
-          initialProgress: { uuid: 'txt-uuid', position: 50, updatedAt: 'T0' },
+          initialProgress: { uuid: 'txt-uuid', position: 5000, updatedAt: 'T0' },
         }),
         bridge,
       },

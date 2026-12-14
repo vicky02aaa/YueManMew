@@ -58,6 +58,7 @@ import type {
   ReaderRenderer,
   ReaderTocItem,
 } from '@/components/readers/types';
+import type { ReaderProgress } from '@/store/modules/reader';
 import { useReaderStore } from '@/store/modules/reader';
 
 const route: ReturnType<typeof useRoute> = useRoute();
@@ -94,9 +95,36 @@ const metaText: ComputedRef<string> = computed((): string => {
 
 const progressText: ComputedRef<string> = computed((): string => `${progress.value}%`);
 
-/** 进度回传：阶段1 仅展示；localStorage 持久化由 U4 接管。 */
+/**
+ * 进度回传（T1.7-②/§7-8）：工具栏展示百分比；
+ * localStorage 持久化采用 §7-8 语义——EPUB=spine 序号（0 起）+ cfi、PDF=页码（1 起）、
+ * TXT=滚动万分比（0-10000）。渲染器载荷携带的格式专属字段优先生效。
+ */
 function handleProgress(payload: ReaderProgressPayload): void {
   progress.value = payload.position;
+  const detail: BookVO | null = book.value;
+  if (detail === null) {
+    return;
+  }
+  const record: ReaderProgress = {
+    uuid: detail.uuid,
+    format: detail.format,
+    position: payload.position,
+    updatedAt: new Date().toISOString(),
+  };
+  if (payload.spineIndex !== undefined) {
+    record.position = payload.spineIndex;
+  }
+  if (payload.page !== undefined) {
+    record.position = payload.page;
+  }
+  if (payload.permyriad !== undefined) {
+    record.position = payload.permyriad;
+  }
+  if (payload.cfi !== undefined) {
+    record.cfi = payload.cfi;
+  }
+  readerStore.saveProgress(record);
 }
 
 /** 目录回传：渲染器异步就绪后交付。 */

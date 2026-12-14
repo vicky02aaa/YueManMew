@@ -29,8 +29,9 @@ import 'vue-virtual-scroller/dist/vue-virtual-scroller.css';
 import { fetchContentText } from '@/api/modules/content';
 import {
   chapterLineIndexes,
-  indexAtPercent,
+  indexAtPermyriad,
   percentAtIndex,
+  permyriadAtIndex,
   splitToLines,
 } from '@/composables/useVirtualScroll';
 import type { ReaderBridge, ReaderContext, ReaderRenderer, ReaderTocItem } from './types';
@@ -66,9 +67,12 @@ const TxtRendererComponent = defineComponent({
     const items = ref<TxtLineItem[]>([]);
     let tocItems: ReaderTocItem[] = [];
 
-    /** 滚动窗口变化：回传可见首行对应百分比。 */
+    /** 滚动窗口变化：回传展示百分比与 §7-8 万分比。 */
     const onScrollerUpdate = (startIndex: number): void => {
-      props.ctx.onProgress?.({ position: percentAtIndex(lines.value, startIndex) });
+      props.ctx.onProgress?.({
+        position: percentAtIndex(lines.value, startIndex),
+        permyriad: permyriadAtIndex(lines.value, startIndex),
+      });
     };
 
     /** 定位到指定行。 */
@@ -96,11 +100,11 @@ const TxtRendererComponent = defineComponent({
           };
           bridge.getToc = (): ReaderTocItem[] => tocItems;
           props.ctx.onToc?.(tocItems);
-          // 初始定位：按百分比恢复到对应行（进度语义与 onProgress 保持一致）
+          // 初始定位（§7-8）：position 为滚动万分比（0-10000）
           // items 变化后 DynamicScroller 由 v-else 分支挂载，需等一个 tick 才能拿到模板引用。
           if (items.value.length > 0) {
             await nextTick();
-            scrollToLine(indexAtPercent(lines.value, props.ctx.initialProgress?.position ?? 0));
+            scrollToLine(indexAtPermyriad(lines.value, props.ctx.initialProgress?.position ?? 0));
           }
         } catch (error) {
           console.error('TXT 渲染失败', error);

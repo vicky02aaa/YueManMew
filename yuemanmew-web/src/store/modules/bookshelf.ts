@@ -4,11 +4,19 @@ import { storage } from '@/utils/storage';
 
 const STORAGE_KEY = 'bookshelf';
 
-/** 本地书架条目（阶段0 仅数据结构，不含业务读写入口）。 */
+/**
+ * 本地书架条目（§7-7）：键 ym:v1:bookshelf，值 BookshelfEntry[]。
+ * 上传成功即写入；删除条目同时调后端 DELETE 并本地移除；清空仅影响本地视图。
+ */
 export interface BookshelfEntry {
   uuid: string;
   title: string;
+  author?: string;
   format: BookFormat;
+  fileSize: number;
+  /** 后端记录创建时间（ISO-8601 UTC）。 */
+  createdAt: string;
+  /** 本地加入书架时间（ISO-8601 UTC）。 */
   addedAt: string;
 }
 

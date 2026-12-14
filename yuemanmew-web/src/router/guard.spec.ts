@@ -3,10 +3,13 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { guardCalls, registerGuard, resetGuardCalls } from './guard';
 import { createRoutes, isAdminEnabled } from './routes';
 
-// 阅读器视图挂载真实 epubjs/pdfjs/vue-virtual-scroller，路由守卫单测只关心路由元信息，
-// 用轻量桩替换视图模块，避免测试环境拉起重型渲染库导致超时。
+// 阅读器/书架视图挂载真实业务链（epubjs/pdfjs/axios+antd），路由守卫单测只关心路由元信息，
+// 用轻量桩替换视图模块，避免测试环境拉起重型依赖导致超时。
 vi.mock('@/views/user/reader/Index.vue', (): Record<string, unknown> => ({
   default: { name: 'ReaderStub' },
+}));
+vi.mock('@/views/user/bookshelf/Index.vue', (): Record<string, unknown> => ({
+  default: { name: 'BookshelfStub' },
 }));
 
 describe('router guard 与路由聚合', () => {

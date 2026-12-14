@@ -104,6 +104,27 @@ describe('PdfRenderer（pdf.js 集成桥）', () => {
     expect(progressList[0]).toEqual({ position: 33, page: 1 });
   });
 
+  it('初始进度为页码时直接渲染该页（§7-8：PDF position=页码，1 起）', async () => {
+    const progressList: Array<{ position: number; page?: number }> = [];
+    mount(PdfRenderer, {
+      props: {
+        ctx: makeCtx({
+          initialProgress: { uuid: 'pdf-uuid', position: 2, updatedAt: 'T0' },
+          onProgress: (progress): void => {
+            progressList.push({ position: progress.position, page: progress.page });
+          },
+        }),
+        bridge: {},
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(pdfDocMock.getPage).toHaveBeenCalledTimes(1);
+    expect(pdfDocMock.getPage).toHaveBeenCalledWith(2);
+    expect(progressList[0]).toEqual({ position: 67, page: 2 });
+  });
+
   it('点击下一页渲染第 2 页并回传 67% 进度', async () => {
     const progressList: Array<{ position: number; page?: number }> = [];
     const wrapper = mount(PdfRenderer, {

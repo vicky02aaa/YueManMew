@@ -34,6 +34,20 @@ export function percentAtIndex(lines: string[], index: number): number {
   return Math.round((clamped / lines.length) * 100);
 }
 
+/** 行号换算为 §7-8 万分比（0-10000 整数）；空行集恒为 0。 */
+export function permyriadAtIndex(lines: string[], index: number): number {
+  if (lines.length === 0) {
+    return 0;
+  }
+  const clamped: number = Math.min(Math.max(index, 0), lines.length);
+  return Math.min(10000, Math.round((clamped / lines.length) * 10000));
+}
+
+/** 万分比（0-10000）还原为行号；空行集恒为 0，10000 指向最后一行。 */
+export function indexAtPermyriad(lines: string[], permyriad: number): number {
+  return indexAtPercent(lines, permyriad / 100);
+}
+
 /** 百分比还原为行号；空行集恒为 0，100% 指向最后一行。 */
 export function indexAtPercent(lines: string[], percent: number): number {
   if (lines.length === 0) {

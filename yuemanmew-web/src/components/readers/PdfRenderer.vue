@@ -153,7 +153,12 @@ const PdfRendererComponent = defineComponent({
             return items;
           };
           props.ctx.onToc?.(bridge.getToc());
-          await renderPage(1);
+          // 初始定位（§7-8）：position 为页码（1 起），越界收敛到有效范围
+          const initialPage: number = Math.min(
+            Math.max(Number(props.ctx.initialProgress?.position ?? 1) || 1, 1),
+            pdfDoc.numPages,
+          );
+          await renderPage(initialPage);
         } catch (error) {
           console.error('PDF 渲染失败', error);
         }

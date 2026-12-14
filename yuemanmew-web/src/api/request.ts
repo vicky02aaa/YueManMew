@@ -163,6 +163,9 @@ export const request = {
   post<T>(url: string, body?: unknown): Promise<T> {
     return http.post<ApiResponse<T>, T>(url, body ?? null) as unknown as Promise<T>;
   },
+  delete<T>(url: string): Promise<T> {
+    return http.delete<ApiResponse<T>, T>(url) as unknown as Promise<T>;
+  },
 };
 
 export default request;

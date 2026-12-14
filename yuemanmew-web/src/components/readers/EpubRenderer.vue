@@ -68,19 +68,27 @@ const EpubRendererComponent = defineComponent({
             void rendition?.display(target);
           };
           bridge.getToc = (): ReaderTocItem[] => tocItems;
-          // relocated：回传 0-100 百分比与 CFI 定位
+          // relocated：回传展示百分比、CFI 精确定位与 §7-8 spine 序号（0 起）
           rendition.on(
             'relocated',
-            (location: { start?: { percentage?: number; cfi?: string } }): void => {
-              const percentage: number | undefined = location.start?.percentage;
+            (location: { start?: { index?: number; percentage?: number; cfi?: string } }): void => {
+              const start = location.start ?? {};
               props.ctx.onProgress?.({
-                position: Math.round((percentage ?? 0) * 100),
-                cfi: location.start?.cfi,
+                position: Math.round((start.percentage ?? 0) * 100),
+                cfi: start.cfi,
+                spineIndex: typeof start.index === 'number' ? start.index : undefined,
               });
             },
           );
-          // 初始定位：有 CFI 恢复 CFI，否则从头渲染
-          await rendition.display(props.ctx.initialProgress?.cfi);
+          // 初始定位（§7-8）：cfi 精确恢复优先，其次 spine 序号（0 起）
+          const snapshot = props.ctx.initialProgress;
+          if (snapshot !== undefined && snapshot.cfi !== undefined) {
+            await rendition.display(snapshot.cfi);
+          } else if (snapshot !== undefined) {
+            await rendition.display(snapshot.position);
+          } else {
+            await rendition.display();
+          }
           const navigation: unknown = await book.loaded.navigation;
           tocItems = normalizeNavigation(navigation)
             .map((item: RawNavItem): ReaderTocItem => {

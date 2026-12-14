@@ -4,11 +4,18 @@
  * 并按 §7 共享约定预留 goto / getToc 与进度、目录回调。
  */
 
-/** 渲染器进度载荷：position 为 0-100 整数百分比，cfi/page 为格式扩展定位。 */
+/** 渲染器进度载荷（§7-8 语义：展示用百分比 + 格式专属定位字段）。 */
 export interface ReaderProgressPayload {
+  /** 展示用 0-100 整数百分比（工具栏显示）。 */
   position: number;
+  /** EPUB 精确恢复定位（epubcfi）。 */
   cfi?: string;
+  /** PDF 当前页码（1 起）。 */
   page?: number;
+  /** EPUB spine 章节序号（0 起）。 */
+  spineIndex?: number;
+  /** TXT 滚动位置万分比（0-10000 整数）。 */
+  permyriad?: number;
 }
 
 /** 目录条目：target 为格式自定义定位串（EPUB CFI、PDF 页码、TXT 行号）。 */
@@ -25,12 +32,14 @@ export interface ReaderBookMeta {
   pageCount: number | null;
 }
 
-/** 初始进度快照：容器从 reader store 读取后注入（持久化属于 U4）。 */
+/** 初始进度快照：容器从 reader store 读取后注入（持久化属于 U4，已在 U4 闭环）。 */
 export interface ReaderProgressSnapshot {
   uuid: string;
+  /** §7-8 语义：EPUB=spine 序号（0 起）；PDF=页码（1 起）；TXT=滚动万分比（0-10000）。 */
   position: number;
   updatedAt: string;
   cfi?: string;
+  format?: BookFormat;
 }
 
 /**

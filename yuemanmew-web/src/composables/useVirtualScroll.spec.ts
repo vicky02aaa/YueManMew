@@ -3,7 +3,9 @@ import {
   CHAPTER_PATTERN,
   chapterLineIndexes,
   indexAtPercent,
+  indexAtPermyriad,
   percentAtIndex,
+  permyriadAtIndex,
   splitToLines,
 } from './useVirtualScroll';
 
@@ -60,6 +62,31 @@ describe('useVirtualScroll 纯函数（TXT 虚拟滚动支撑）', () => {
     const lines: string[] = ['一', '二', '三', '四', '五'];
     for (const index of [0, 1, 2, 3, 4]) {
       expect(indexAtPercent(lines, percentAtIndex(lines, index))).toBe(index);
+    }
+  });
+
+  it('permyriadAtIndex 输出 §7-8 万分比（0-10000）', () => {
+    const lines: string[] = ['a', 'b', 'c', 'd'];
+    expect(permyriadAtIndex(lines, 0)).toBe(0);
+    expect(permyriadAtIndex(lines, 1)).toBe(2500);
+    expect(permyriadAtIndex(lines, 2)).toBe(5000);
+    expect(permyriadAtIndex(lines, 4)).toBe(10000);
+    expect(permyriadAtIndex([], 0)).toBe(0);
+  });
+
+  it('indexAtPermyriad 将万分比还原为行号', () => {
+    const lines: string[] = ['a', 'b', 'c', 'd'];
+    expect(indexAtPermyriad(lines, 0)).toBe(0);
+    expect(indexAtPermyriad(lines, 5000)).toBe(2);
+    expect(indexAtPermyriad(lines, 10000)).toBe(3);
+    expect(indexAtPermyriad(lines, -1)).toBe(0);
+    expect(indexAtPermyriad([], 5000)).toBe(0);
+  });
+
+  it('permyriad 往返一致', () => {
+    const lines: string[] = ['一', '二', '三', '四', '五'];
+    for (const index of [0, 1, 2, 3, 4]) {
+      expect(indexAtPermyriad(lines, permyriadAtIndex(lines, index))).toBe(index);
     }
   });
 });

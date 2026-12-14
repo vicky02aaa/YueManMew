@@ -1,9 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { createPinia } from 'pinia';
+import { createPinia, setActivePinia } from 'pinia';
 import Index from './Index.vue';
 import { registerRenderer, clearRenderers } from '@/components/readers/registry';
 import type { ReaderContext, ReaderRenderer, ReaderTocItem } from '@/components/readers/types';
+import { useReaderStore } from '@/store/modules/reader';
 
 const { getBookMock, renderSpy, gotoSpy, destroySpy } = vi.hoisted(() => {
   const getBookMock = vi.fn(async (uuid: string): Promise<BookVO> => ({
@@ -127,6 +128,64 @@ describe('阅读器容器 Index.vue（按格式分派渲染器）', () => {
     await flushPromises();
 
     expect(wrapper.find('[data-testid="reader-progress"]').text()).toBe('42%');
+    wrapper.unmount();
+  });
+
+  it('进度回调按 §7-8 语义写入 reader store（EPUB=spine 序号 + cfi）', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const wrapper = mount(Index, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    const ctx = renderSpy.mock.calls[0]?.[1] as ReaderContext;
+    ctx.onProgress?.({ position: 42, spineIndex: 2, cfi: 'epubcfi(/6/6)' });
+    await flushPromises();
+
+    const progress = useReaderStore().getProgress('book-uuid');
+    expect(progress?.format).toBe('EPUB');
+    expect(progress?.position).toBe(2);
+    expect(progress?.cfi).toBe('epubcfi(/6/6)');
+    expect(progress?.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    wrapper.unmount();
+  });
+
+  it('PDF 进度按页码写入 store，TXT 进度按万分比写入 store', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const wrapper = mount(Index, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    const ctx = renderSpy.mock.calls[0]?.[1] as ReaderContext;
+    ctx.onProgress?.({ position: 67, page: 2 });
+    ctx.onProgress?.({ position: 50, permyriad: 5000 });
+    await flushPromises();
+
+    const progress = useReaderStore().getProgress('book-uuid');
+    // 同一本书的进度被最后一次回传覆盖：TXT 万分比语义
+    expect(progress?.format).toBe('EPUB');
+    expect(progress?.position).toBe(5000);
+    wrapper.unmount();
+  });
+
+  it('打开书时把已保存进度注入渲染器上下文（T1.7-② 恢复入口）', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useReaderStore().saveProgress({
+      uuid: 'book-uuid',
+      format: 'TXT',
+      position: 5000,
+      updatedAt: '2026-12-14T09:00:00.000Z',
+    });
+    const wrapper = mount(Index, { global: { plugins: [pinia] } });
+    await flushPromises();
+
+    const ctx = renderSpy.mock.calls[0]?.[1] as ReaderContext;
+    expect(ctx.initialProgress).toEqual({
+      uuid: 'book-uuid',
+      format: 'TXT',
+      position: 5000,
+      updatedAt: '2026-12-14T09:00:00.000Z',
+    });
     wrapper.unmount();
   });
 
