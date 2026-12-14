@@ -1,0 +1,5 @@
+# pnpm 11 依赖构建脚本白名单（由 pnpm 生成后显式放行）。
+allowBuilds:
+  core-js: true
+  esbuild: true
+  vue-demi: true
