@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import PdfRenderer from './PdfRenderer.vue';
+import { TRACE_HEADER } from '@/api/request';
 import type { ReaderBridge, ReaderContext } from './types';
 
 const { fetchMock, getDocumentMock, pdfDocMock, pageMock } = vi.hoisted(() => {
@@ -18,7 +19,7 @@ const { fetchMock, getDocumentMock, pdfDocMock, pageMock } = vi.hoisted(() => {
     destroy: vi.fn(async (): Promise<void> => undefined),
   };
   const getDocumentMock = vi.fn(
-    (_options: { data: ArrayBuffer }): { promise: Promise<typeof pdfDocMock> } => ({
+    (_options: Record<string, unknown>): { promise: Promise<typeof pdfDocMock> } => ({
       promise: Promise.resolve(pdfDocMock),
     }),
   );
@@ -68,16 +69,20 @@ describe('PdfRenderer（pdf.js 集成桥）', () => {
     vi.restoreAllMocks();
   });
 
-  it('挂载后按 uuid 拉取内容并以 ArrayBuffer 交给 pdfjs 渲染首页', async () => {
+  it('挂载后把内容 URL + Range 配置交给 pdfjs，且不做全量预取（T1.5-④）', async () => {
     const wrapper = mount(PdfRenderer, { props: { ctx: makeCtx(), bridge: {} } });
     await flushPromises();
     await flushPromises();
 
-    expect(fetchMock.mock.calls[0]?.[0]).toContain('pdf-uuid');
+    // DEF-3：禁止全量 fetchContent 预取，改由 pdfjs 持 URL 做 HTTP Range 协商
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(getDocumentMock).toHaveBeenCalledTimes(1);
-    expect(getDocumentMock.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({ data: expect.any(ArrayBuffer) }),
-    );
+    const options: Record<string, unknown> = getDocumentMock.mock.calls[0]?.[0] ?? {};
+    expect(String(options['url'])).toContain('/content/pdf-uuid');
+    expect(options['disableAutoFetch']).toBe(true);
+    expect(options['rangeChunkSize']).toBe(64 * 1024);
+    const headers = (options['httpHeaders'] ?? {}) as Record<string, string>;
+    expect(headers[TRACE_HEADER]).toBeTruthy();
     expect(pageMock.getViewport).toHaveBeenCalledWith({ scale: 1 });
     expect(pageMock.render).toHaveBeenCalledTimes(1);
     const canvas = wrapper.find('[data-testid="pdf-canvas"]');

@@ -58,7 +58,8 @@ import {
   ref,
 } from 'vue';
 import { getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
-import { fetchContent } from '@/api/modules/content';
+import { contentUrl } from '@/api/modules/content';
+import { TRACE_HEADER, createTraceId } from '@/api/request';
 import type { ReaderBridge, ReaderContext, ReaderRenderer, ReaderTocItem } from './types';
 import './pdfWorker';
 
@@ -67,6 +68,8 @@ const INITIAL_SCALE = 1;
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 3;
 const SCALE_STEP = 0.25;
+/** Range 分段大小：pdfjs 按需拉取单段字节（T1.5-④，后端 Accept-Ranges 已就绪）。 */
+const RANGE_CHUNK_SIZE = 64 * 1024;
 
 /** PdfRenderer 组件宿主 props（适配器与组件共用契约；类型别名以获得隐式索引签名）。 */
 type RendererComponentProps = {
@@ -138,8 +141,15 @@ const PdfRendererComponent = defineComponent({
     onMounted((): void => {
       const load = async (): Promise<void> => {
         try {
-          const data: ArrayBuffer = await fetchContent(props.ctx.uuid);
-          pdfDoc = await getDocument({ data }).promise;
+          // DEF-3（T1.5-④）：交给 pdfjs 内容 URL 自行协商 HTTP Range（206 分段按需拉取），
+          // 禁止全量 fetchContent 预取；服务端不支持 Range 时 pdfjs 自动退回全量。
+          pdfDoc = await getDocument({
+            url: contentUrl(props.ctx.uuid),
+            httpHeaders: { [TRACE_HEADER]: createTraceId() },
+            rangeChunkSize: RANGE_CHUNK_SIZE,
+            disableAutoFetch: true,
+            disableStream: false,
+          }).promise;
           pageCount.value = pdfDoc.numPages;
           const bridge: ReaderBridge = props.bridge;
           bridge.goto = (target: string): void => {
