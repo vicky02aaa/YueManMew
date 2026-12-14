@@ -18,6 +18,5 @@ declare global {
     /** 页数语义（§8-3）：PDF=页数、EPUB=spine 数、TXT=章节数（可为 null）。 */
     pageCount?: number | null;
     createdAt?: string;
-    updatedAt?: string;
   }
 }
