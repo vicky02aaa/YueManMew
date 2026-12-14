@@ -108,15 +108,20 @@ class BookApiControllerIntegrationTest {
         assertEquals("EPUB", epubVo.get("format").asText());
         assertTrue(epubVo.get("fileSize").asLong() > 0);
         assertNotNull(epubVo.get("createdAt").asText());
-        assertEquals("valid", epubVo.get("title").asText(), "无处理器时 title 兜底为去后缀文件名");
+        assertEquals("测试电子书", epubVo.get("title").asText(), "EPUB 处理器回填 OPF dc:title");
+        assertEquals("张三", epubVo.get("author").asText());
+        assertEquals(3, epubVo.get("pageCount").asInt(), "spine 章节数");
 
         JsonNode pdf = upload("sample.pdf", BookFixtures.pdfBytes(3));
         assertEquals(0, pdf.get("code").asInt());
         assertEquals("PDF", pdf.get("data").get("format").asText());
+        assertEquals(3, pdf.get("data").get("pageCount").asInt(), "/Type /Page 计数");
 
         JsonNode txt = upload("utf8.txt", BookFixtures.utf8Text());
         assertEquals(0, txt.get("code").asInt());
         assertEquals("TXT", txt.get("data").get("format").asText());
+        assertEquals("UTF-8", txt.get("data").get("encoding").asText(), "编码探测记录");
+        assertTrue(txt.get("data").get("pageCount").isNull(), "无第X章标记时章节数为 null");
 
         assertEquals(3, storedFileCount(), "三个合法文件均落盘");
     }

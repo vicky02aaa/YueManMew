@@ -36,6 +36,7 @@ public final class BookFixtures {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         entries.put("META-INF/container.xml", containerXml().getBytes(StandardCharsets.UTF_8));
         entries.put("OEBPS/content.opf", contentOpf("测试电子书", "张三").getBytes(StandardCharsets.UTF_8));
+        entries.put("OEBPS/toc.ncx", tocNcx("测试电子书").getBytes(StandardCharsets.UTF_8));
         for (int chapter = 1; chapter <= 3; chapter++) {
             entries.put("OEBPS/chapter" + chapter + ".xhtml", chapterXml(chapter).getBytes(StandardCharsets.UTF_8));
         }
@@ -211,6 +212,33 @@ public final class BookFixtures {
         }
     }
 
+    /** @return chapter-structured Chinese plain text encoded in GBK（第X章 x3） */
+    public static byte[] gbkChapterText() {
+        try {
+            return gbkChapterString().getBytes("GBK");
+        } catch (IOException exception) {
+            throw new IllegalStateException("GBK charset missing", exception);
+        }
+    }
+
+    /** @return the same chapter text as a String (expected UTF-8 transcode target) */
+    public static String gbkChapterString() {
+        return "第一章 少年闰土\n深蓝的天空中挂着一轮金黄的圆月，下面是海边的沙地。\n"
+                + "第二章 故乡\n海边沙地种着一望无际的碧绿的西瓜，其间有一个十一二岁的少年。\n"
+                + "第三章 离别\n我冒了严寒，回到相隔二千余里，别了二十余年的故乡去。\n";
+    }
+
+    /** @return traditional Chinese plain text encoded in Big5 */
+    public static byte[] big5Text() {
+        try {
+            String text = "這是BIG5編碼的繁體中文測試內容，用於上傳編碼識別測試。繁體字型編碼包含常用的國字與符號，"
+                    + "測試文字需要足夠長度才能讓偵測器達到足夠信心水準，所以這裡重複一段說明文字以增加樣本數量。";
+            return text.getBytes("Big5");
+        } catch (IOException exception) {
+            throw new IllegalStateException("Big5 charset missing", exception);
+        }
+    }
+
     /**
      * Builds a binary blob (guaranteed NUL byte) that must never be judged as TXT.
      *
@@ -372,5 +400,24 @@ public final class BookFixtures {
                 + "  <head><title>第" + chapter + "章</title></head>\n"
                 + "  <body><h1>第" + chapter + "章</h1><p>这是第" + chapter + "章的正文内容。</p></body>\n"
                 + "</html>\n";
+    }
+
+    private static String tocNcx(String title) {
+        StringBuilder navPoints = new StringBuilder();
+        for (int chapter = 1; chapter <= 3; chapter++) {
+            navPoints.append("    <navPoint id=\"np").append(chapter).append("\" playOrder=\"").append(chapter)
+                    .append("\">\n")
+                    .append("      <navLabel><text>第").append(chapter).append("章</text></navLabel>\n")
+                    .append("      <content src=\"chapter").append(chapter).append(".xhtml\"/>\n")
+                    .append("    </navPoint>\n");
+        }
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\">\n"
+                + "  <head/>\n"
+                + "  <docTitle><text>" + title + "</text></docTitle>\n"
+                + "  <navMap>\n"
+                + navPoints
+                + "  </navMap>\n"
+                + "</ncx>\n";
     }
 }
