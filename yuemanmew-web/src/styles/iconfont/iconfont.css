@@ -1,0 +1,36 @@
+/**
+ * iconfont 骨架：阶段0 定义字体族与图标映射类，字体二进制文件在后续阶段按需加入。
+ * 业务代码统一通过 components/common/Icon.vue 使用，禁止散落原生 <i class="...">。
+ */
+@font-face {
+  font-family: 'ym-iconfont';
+  src: local('YmIconfont');
+  font-weight: normal;
+  font-style: normal;
+}
+
+.ym-icon {
+  display: inline-block;
+  font-family: 'ym-iconfont' !important;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  speak: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ym-icon-home::before {
+  content: '\e900';
+}
+
+.ym-icon-book::before {
+  content: '\e901';
+}
+
+.ym-icon-upload::before {
+  content: '\e902';
+}
+
+.ym-icon-close::before {
+  content: '\e903';
+}
