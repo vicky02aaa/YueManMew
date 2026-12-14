@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 /**
  * Local-disk {@link FileStorage} implementation: UUID file names, temp-file plus
@@ -27,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
  * the space probe is a protected method so tests can simulate saturation.</p>
  */
 @Slf4j
+@Component
 public class LocalDiskStorage implements FileStorage {
 
     private static final long MIN_FREE_BYTES = 1024L * 1024L;

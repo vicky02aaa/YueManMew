@@ -4,6 +4,7 @@ import com.yuemanmew.common.result.Result;
 import com.yuemanmew.common.result.ResultCode;
 import com.yuemanmew.common.trace.TraceContext;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ValidationException;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -71,6 +72,24 @@ public class GlobalExceptionHandler {
         }
         log.warn("Constraint violation [traceId={}] message={}", TraceContext.getTraceId(), message);
         return Result.fail(ResultCode.PARAM_INVALID.getCode(), message);
+    }
+
+    /**
+     * Handles exceptions raised inside constraint validators. Hibernate Validator wraps
+     * validator-thrown {@link BizException} into {@code ValidationException} (HV000028),
+     * so the cause is unwrapped here to keep the 1002/1003 code semantics of the upload
+     * entry pre-check.
+     *
+     * @param exception validation exception
+     * @return unwrapped business result, or PARAM_INVALID for genuine validation failures
+     */
+    @ExceptionHandler(ValidationException.class)
+    public Result<Void> handleValidatorException(ValidationException exception) {
+        if (exception.getCause() instanceof BizException businessException) {
+            return handleBizException(businessException);
+        }
+        log.warn("Validator exception [traceId={}] message={}", TraceContext.getTraceId(), exception.getMessage());
+        return Result.fail(ResultCode.PARAM_INVALID);
     }
 
     /**

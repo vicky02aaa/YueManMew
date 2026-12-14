@@ -151,7 +151,7 @@ class BookApiControllerIntegrationTest {
     @Test
     void exeSuffixRejected1002ByEntryValidation() throws Exception {
         JsonNode response = upload("malware.exe", BookFixtures.exeBytes());
-        assertEquals(1002, response.get("code").asInt());
+        assertEquals(1002, response.get("code").asInt(), response.toString());
         assertEquals(0, storedFileCount());
     }
 
@@ -159,7 +159,7 @@ class BookApiControllerIntegrationTest {
     void oversizeFileRejected1003() throws Exception {
         byte[] oversized = new byte[3 * 1024 * 1024];
         JsonNode response = upload("big.txt", oversized);
-        assertEquals(1003, response.get("code").asInt());
+        assertEquals(1003, response.get("code").asInt(), response.toString());
         assertEquals(0, storedFileCount());
     }
 
