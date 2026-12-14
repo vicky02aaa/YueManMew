@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yuemanmew.module.book.mapper.BookMapper">
+
+    <resultMap id="BaseResultMap" type="com.yuemanmew.module.book.entity.Book">
+        <id column="id" property="id"/>
+        <result column="uuid" property="uuid"/>
+        <result column="title" property="title"/>
+        <result column="author" property="author"/>
+        <result column="format" property="format"/>
+        <result column="storage_path" property="storagePath"/>
+        <result column="file_size" property="fileSize"/>
+        <result column="encoding" property="encoding"/>
+        <result column="page_count" property="pageCount"/>
+        <result column="trace_id" property="traceId"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, uuid, title, author, format, storage_path, file_size, encoding,
+        page_count, trace_id, created_at, updated_at, deleted
+    </sql>
+
+    <select id="selectByUuid" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_book
+        WHERE uuid = #{uuid} AND deleted = 0
+        LIMIT 1
+    </select>
+</mapper>
