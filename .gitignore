@@ -19,6 +19,8 @@
 storage/
 logs/
 *.log
+# 放行后端源码中的 storage 包（与运行时存储目录同名，但属于 Java 源码）
+!yuemanmew-server/src/**/storage/
 
 # IDE / 系统
 .idea/
