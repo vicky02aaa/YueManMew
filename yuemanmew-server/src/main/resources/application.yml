@@ -17,6 +17,10 @@ spring:
       timeout: 3s
   rabbitmq:
     connection-timeout: 3000
+  servlet:
+    multipart:
+      max-file-size: ${YUE_UPLOAD_MAX_FILE_SIZE:500MB}
+      max-request-size: ${YUE_UPLOAD_MAX_REQUEST_SIZE:505MB}
   flyway:
     enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
@@ -55,6 +59,9 @@ yue:
     max-upload-mb: 500
     max-uncompressed-mb: 500
     allowed-formats: EPUB,PDF,TXT
+    zip-max-entries: 10000
+    zip-ratio-threshold: 200
+    zip-suspicious-min-bytes: 10485760
   event:
     exchange: yue.domain.topic
     routing-keys:

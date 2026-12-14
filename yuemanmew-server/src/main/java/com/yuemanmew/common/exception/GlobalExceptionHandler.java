@@ -13,6 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Converts all controller exceptions into the unified {@link Result} envelope.
@@ -83,6 +84,19 @@ public class GlobalExceptionHandler {
     public Result<Void> handleTypeMismatch(Exception exception) {
         log.warn("Parameter exception [traceId={}] message={}", TraceContext.getTraceId(), exception.getMessage());
         return Result.fail(ResultCode.PARAM_INVALID);
+    }
+
+    /**
+     * Handles multipart uploads exceeding the configured limit, keeping the
+     * FILE_TOO_LARGE (1003) semantics instead of falling into the generic 9001 branch.
+     *
+     * @param exception multipart size exception
+     * @return FILE_TOO_LARGE result
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public Result<Void> handleMaxUploadSize(MaxUploadSizeExceededException exception) {
+        log.warn("Upload size exceeded [traceId={}] message={}", TraceContext.getTraceId(), exception.getMessage());
+        return Result.fail(ResultCode.FILE_TOO_LARGE);
     }
 
     /**

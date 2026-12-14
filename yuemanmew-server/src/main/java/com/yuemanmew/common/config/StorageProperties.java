@@ -12,6 +12,9 @@ public class StorageProperties {
     private int maxUploadMb = 500;
     private int maxUncompressedMb = 500;
     private List<String> allowedFormats = new ArrayList<>(List.of("EPUB", "PDF", "TXT"));
+    private int zipMaxEntries = 10000;
+    private int zipRatioThreshold = 200;
+    private long zipSuspiciousMinBytes = 10L * 1024L * 1024L;
 
     public String getRootPath() {
         return rootPath;
@@ -43,5 +46,32 @@ public class StorageProperties {
 
     public void setAllowedFormats(List<String> allowedFormats) {
         this.allowedFormats = allowedFormats;
+    }
+
+    /** @return maximum number of zip entries accepted */
+    public int getZipMaxEntries() {
+        return zipMaxEntries;
+    }
+
+    public void setZipMaxEntries(int zipMaxEntries) {
+        this.zipMaxEntries = zipMaxEntries;
+    }
+
+    /** @return per-entry compression ratio above which entries are suspicious */
+    public int getZipRatioThreshold() {
+        return zipRatioThreshold;
+    }
+
+    public void setZipRatioThreshold(int zipRatioThreshold) {
+        this.zipRatioThreshold = zipRatioThreshold;
+    }
+
+    /** @return minimum uncompressed entry size before the ratio rule applies */
+    public long getZipSuspiciousMinBytes() {
+        return zipSuspiciousMinBytes;
+    }
+
+    public void setZipSuspiciousMinBytes(long zipSuspiciousMinBytes) {
+        this.zipSuspiciousMinBytes = zipSuspiciousMinBytes;
     }
 }

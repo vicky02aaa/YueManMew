@@ -113,6 +113,14 @@ class GlobalExceptionHandlerTest {
         assertTrue(!body.contains("timestamp"));
     }
 
+    @Test
+    void maxUploadSizeExceededMapsToFileTooLarge() {
+        com.yuemanmew.common.result.Result<Void> result = new GlobalExceptionHandler()
+                .handleMaxUploadSize(new org.springframework.web.multipart.MaxUploadSizeExceededException(500L));
+        assertTrue(result.getCode() == ResultCode.FILE_TOO_LARGE.getCode());
+        assertTrue(result.getMessage().equals(ResultCode.FILE_TOO_LARGE.getMessage()));
+    }
+
     /** Probe controller used only inside this test class. */
     @RestController
     static class ProbeController {
