@@ -30,6 +30,8 @@ public final class FileMagicUtil {
     private static final int HEAD_LIMIT = 8192;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final int PDF_SCAN_LIMIT = 1024;
+    /** 单个字符序列的最大字节数（UTF-8 与 GB18030 均为 4）：探测头尾部截断容忍窗口。 */
+    private static final int MAX_SEQUENCE_BYTES = 4;
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private FileMagicUtil() {
@@ -139,8 +141,10 @@ public final class FileMagicUtil {
 
     /**
      * TXT has no magic number: it is accepted by exclusion (no zip/PDF signature, no
-     * NUL byte) plus a strict decode attempt as UTF-8, then GB18030. Phase 2's
-     * CharsetDetector refines this with confidence scoring at the handler level.
+     * NUL byte) plus a strict decode attempt as UTF-8, then GB18030 — tolerating a
+     * multibyte character cut in half by the {@value #HEAD_LIMIT}-byte probe window
+     * (Docs/09 DEF-2). Phase 2's CharsetDetector refines this with confidence scoring
+     * at the handler level.
      */
     private static BookFormat detectText(byte[] head) {
         if (head.length == 0) {
@@ -151,13 +155,32 @@ public final class FileMagicUtil {
                 throw fileTypeInvalid();
             }
         }
-        if (decodesStrictly(head, StandardCharsets.UTF_8)) {
+        if (decodesIgnoringTruncatedTail(head, StandardCharsets.UTF_8)) {
             return BookFormat.TXT;
         }
-        if (decodesStrictly(head, Charset.forName("GB18030"))) {
+        if (decodesIgnoringTruncatedTail(head, Charset.forName("GB18030"))) {
             return BookFormat.TXT;
         }
         throw fileTypeInvalid();
+    }
+
+    /**
+     * Strict decode with tail-truncation tolerance (Docs/09 DEF-2): the fixed-size
+     * probe head may end inside a multibyte character, which must not fail detection.
+     * Falls back to strictly decoding the head minus its final
+     * {@value #MAX_SEQUENCE_BYTES} bytes; malformed data anywhere before that window
+     * still fails, so genuinely corrupted payloads keep being rejected (1002).
+     *
+     * @param head    probe head bytes
+     * @param charset target charset
+     * @return true when the head decodes cleanly up to a possibly truncated tail
+     */
+    private static boolean decodesIgnoringTruncatedTail(byte[] head, Charset charset) {
+        if (decodesStrictly(head, charset)) {
+            return true;
+        }
+        int keep = head.length - MAX_SEQUENCE_BYTES;
+        return keep > 0 && decodesStrictly(java.util.Arrays.copyOf(head, keep), charset);
     }
 
     private static boolean decodesStrictly(byte[] head, java.nio.charset.Charset charset) {

@@ -7,6 +7,7 @@ import com.yuemanmew.support.BookFixtures;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,6 +47,44 @@ class FileMagicUtilTest {
     void detectUtf8BomText() {
         assertEquals(BookFormat.TXT,
                 FileMagicUtil.detect(new ByteArrayInputStream(BookFixtures.utf8BomText()), "utf8-bom.txt"));
+    }
+
+    @Test
+    void detectUtf8TextWhenHeadEndsInsideMultibyteCharacter() {
+        // DEF-2 对照实验（QA 复现样例）：第 8192 字节恰为汉字首字节 → 修复前被误拒 1002
+        byte[] tail = "中文正文内容，用于探测头截断边界验证。".getBytes(StandardCharsets.UTF_8);
+        byte[] body = new byte[8191 + tail.length];
+        java.util.Arrays.fill(body, 0, 8191, (byte) 'a');
+        System.arraycopy(tail, 0, body, 8191, tail.length);
+        assertEquals(BookFormat.TXT,
+                FileMagicUtil.detect(new ByteArrayInputStream(body), "zh-boundary.txt"));
+    }
+
+    @Test
+    void detectGbkTextWhenHeadEndsInsideDoubleByteCharacter() {
+        // DEF-2 同型样例：GB18030 双字节字符在 8KB 截断窗口内被切断 → 同样不得误拒
+        byte[] tail;
+        try {
+            tail = "中文正文内容，用于 GBK 截断边界验证。".getBytes("GB18030");
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException("GB18030 charset missing", exception);
+        }
+        byte[] body = new byte[8191 + tail.length];
+        java.util.Arrays.fill(body, 0, 8191, (byte) 'a');
+        System.arraycopy(tail, 0, body, 8191, tail.length);
+        assertEquals(BookFormat.TXT,
+                FileMagicUtil.detect(new ByteArrayInputStream(body), "gbk-boundary.txt"));
+    }
+
+    @Test
+    void rejectCorruptionBeforeTailWindow() {
+        // 尾部容忍窗口外的真损坏仍必须拒绝：位置 0 的孤立 UTF-8 续字节
+        byte[] body = new byte[9000];
+        java.util.Arrays.fill(body, (byte) 'a');
+        body[0] = (byte) 0x80;
+        BizException exception = assertThrows(BizException.class,
+                () -> FileMagicUtil.detect(new ByteArrayInputStream(body), "corrupt.txt"));
+        assertEquals(ResultCode.FILE_TYPE_INVALID.getCode(), exception.getResultCode().getCode());
     }
 
     @Test
