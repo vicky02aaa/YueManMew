@@ -15,6 +15,7 @@ import java.util.List;
 import org.apache.ibatis.reflection.MetaObject;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.cors.CorsConfiguration;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 /** Unit tests for common configuration beans without a Spring context or database. */
 class CommonConfigTest {
@@ -90,6 +92,7 @@ class CommonConfigTest {
         assertEquals("topic", new RabbitMQConfig().domainTopicExchange().getType());
         assertTrue(new RabbitMQConfig().domainTopicExchange().isDurable());
         assertEquals("book.uploaded", RabbitMQConfig.ROUTING_KEY_BOOK_UPLOADED);
+        assertFalse(new RabbitMQConfig().rabbitAdmin(mock(ConnectionFactory.class)).isAutoStartup());
         assertEquals("api-v1", new OpenApiConfig().apiV1Group().getGroup());
         assertFalse(new JacksonConfig().objectMapper().isEnabled(
                 com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
